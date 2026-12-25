@@ -347,17 +347,21 @@ MODULE QDUtil_Quadrature_Rk16_m
     IF (allocated(Quadrature%d0bgw)) deallocate(Quadrature%d0bgw)
 
   END SUBROUTINE dealloc_Quadrature_Rk16_QDUtil
-  SUBROUTINE Check_Overlap_Rk16_QDUtil(Quadrature,nio)
+  SUBROUTINE Check_Overlap_Rk16_QDUtil(Quadrature,nio,ZeroTresh)
     USE QDUtil_RW_MatVec_m
     USE QDUtil_String_m
     IMPLICIT NONE
 
     TYPE (Quadrature_Rk16_t), intent(inout)        :: Quadrature
     integer,                  intent(in)           :: nio
+    integer,                  intent(in), optional :: ZeroTresh
 
     integer :: ib,jb,ib_max,iq,nb,nq
     real (kind=Rkind), allocatable   :: S(:,:)
     real (kind=Rkind) :: Sii,Sij
+
+    real (kind=Rkind),   parameter   :: ZeroTreshDefault    = TEN**2*epsilon(ONE)
+    real (kind=Rkind) :: ZeroTresh_loc
 
 
     !---------------------------------------------------------------------
@@ -371,6 +375,11 @@ MODULE QDUtil_Quadrature_Rk16_m
       write(out_unit,*)
     END IF
     !---------------------------------------------------------------------
+    IF (present(ZeroTresh)) THEN
+      ZeroTresh_loc = ZeroTresh
+    ELSE
+      ZeroTresh_loc = ZeroTreshDefault
+    END IF
 
     nq = size(Quadrature%d0gb,dim=1)
     nb = size(Quadrature%d0gb,dim=2)
@@ -390,7 +399,7 @@ MODULE QDUtil_Quadrature_Rk16_m
     Quadrature%Sii = Sii
     Quadrature%Sij = Sij
 
-    IF (debug .OR. print_level >= 2 .OR. Sii > ONETENTH**6 .OR. Sij > ONETENTH**6 ) THEN
+    IF (debug .OR. print_level >= 2 .OR. Sii > ZeroTresh_loc .OR. Sij > ZeroTresh_loc ) THEN
       write(nio,*)
       write(nio,*) 'Sii,Sij',Quadrature%Sii,Quadrature%Sij
       write(nio,*)

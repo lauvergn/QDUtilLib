@@ -32,8 +32,7 @@ MODULE QDUtil_Matrix_m
 
   PRIVATE
 
-  real (kind=Rkind), parameter :: epsi_Matrix_default = ONETENTH**10
-  !real (kind=Rkind), parameter :: epsi_Matrix_default = 100 * epsilon(1.0_Rkind)
+  real (kind=Rkind), parameter :: epsi_Matrix_default = TEN**2 * epsilon(ONE)
 
   PUBLIC inv_OF_Mat_TO,inv_OF_Mat
   INTERFACE inv_OF_Mat
@@ -717,7 +716,6 @@ CONTAINS
     integer,          intent(inout) :: index(n)
     real(kind=Rkind), intent(inout) :: d
 
-    !real(kind=Rkind), parameter :: tiny = ONETENTH**20
     real (kind=Rkind), parameter :: tiny = epsilon(ONE)
 
     real(kind=Rkind) :: aamax,sum,dum
@@ -1208,7 +1206,6 @@ CONTAINS
       IMPLICIT NONE
 
        integer n
-       !real(kind=Rkind), parameter :: tiny = ONETENTH**20
        real (kind=Rkind), parameter :: tiny = epsilon(ONE)
 
        complex(kind=Rkind) a(n,n),vv(n)
