@@ -54,6 +54,7 @@ MODULE QDUtil_Quadrature_m
   PUBLIC :: Init_Quadrature,Init_Quadrature_HP,Init_Quadrature_NP
   PUBLIC :: dealloc_Quadrature,Write_Quadrature
   PUBLIC :: Test_Quadrature_QDUtil
+  !PUBLIC :: Test_QuadratureChebyshevU_costh_QDUtil,Test_QuadratureChebyshevU_QDUtil
 
   INTERFACE Init_Quadrature_HP
     MODULE PROCEDURE Init_Quadrature_HP_QDUtil
@@ -86,6 +87,8 @@ MODULE QDUtil_Quadrature_m
     USE QDUtil_BoxAB_m
     USE QDUtil_Fourier_m
     USE QDUtil_LegendreP_m
+    USE QDUtil_ChebyshevT_m
+    USE QDUtil_ChebyshevU_m
     IMPLICIT NONE
 
     TYPE (Quadrature_t), intent(inout)         :: Quadrature
@@ -97,12 +100,15 @@ MODULE QDUtil_Quadrature_m
     integer,             intent(out), optional :: err
 
 
+    TYPE(ChebyshevT_t)              :: ChebyshevT
+    TYPE(ChebyshevU_t)              :: ChebyshevU
     TYPE(BoxAB_t)                   :: BoxAB
     TYPE(FourierAB_t)               :: FourierAB
     TYPE(HO_t)                      :: HO
     real (kind=Rkind)               :: xc_loc,scale_loc
     integer                         :: i,isym_grid_loc,err_loc
     real (kind=Rkind), allocatable  :: Xmat(:,:),DVR(:,:),x(:),w(:)
+    logical                         :: th
 
     integer                          :: ib,jb,ib_max,iq,nb
     real (kind=Rkind),   parameter   :: ZeroTresh    = TEN**2*epsilon(ONE)
@@ -225,7 +231,31 @@ MODULE QDUtil_Quadrature_m
           allocate(Quadrature%d0gb(nq,nb))
           CALL TabGB_BoxAB(Quadrature%d0gb,x,BoxAB)
         END IF
+
+      CASE ('chebyshevt','chebyshevt_costh')
+        th = (TO_lowercase(name) == 'chebyshevt_costh' )
+        ChebyshevT = ChebyshevT_t(ReNorm=.TRUE.,WithWeight=.FALSE.,th=th)
+        CALL ChebyshevT_Quadrature(x,w,nq,ChebyshevT,err_loc)
        
+        IF (err_loc == 0) THEN
+          Quadrature%x = reshape(x,shape=[1,nq])
+          Quadrature%w = w
+         
+          allocate(Quadrature%d0gb(nq,nb))
+          CALL TabGB_ChebyshevT(Quadrature%d0gb,x,ChebyshevT%WithWeight,ChebyshevT%th,ChebyshevT%ReNorm)
+        END IF
+     CASE ('chebyshevu','chebyshevu_costh')
+        th = (TO_lowercase(name) == 'chebyshevu_costh' )
+        ChebyshevU = ChebyshevU_t(ReNorm=.TRUE.,WithWeight=.FALSE.,th=th)
+        CALL ChebyshevU_Quadrature(x,w,nq,ChebyshevU,err_loc)
+       
+        IF (err_loc == 0) THEN
+          Quadrature%x = reshape(x,shape=[1,nq])
+          Quadrature%w = w
+         
+          allocate(Quadrature%d0gb(nq,nb))
+          CALL TabGB_ChebyshevU(Quadrature%d0gb,x,ChebyshevU%WithWeight,ChebyshevU%th,ChebyshevU%ReNorm)
+        END IF
       CASE ('ho','hermiteh')
         allocate(x(nq))
         allocate(DVR(nq,nq))
@@ -314,7 +344,7 @@ MODULE QDUtil_Quadrature_m
     USE QDUtil_Quadrature_Rk16_m
     IMPLICIT NONE
 
-    TYPE (Quadrature_t), intent(inout)         :: Quadrature
+    TYPE (Quadrature_t), intent(inout)         :: Quadrature ! default type (with Rkind)
     integer,             intent(in)            :: nq
     character (len=*),   intent(in)            :: name
     real (kind=Rkind),   intent(in),  optional :: A,B
@@ -323,7 +353,7 @@ MODULE QDUtil_Quadrature_m
     integer,             intent(out), optional :: err
 
 #if __WITHRK16 == 1
-    TYPE (Quadrature_Rk16_t)        :: Quadrature_Rk16
+    TYPE (Quadrature_Rk16_t)        :: Quadrature_Rk16 ! with Rk16 (quadruple precision)
 #endif
 
     real (kind=Rkind)               :: A_loc,B_loc
@@ -416,7 +446,7 @@ MODULE QDUtil_Quadrature_m
                            isym_grid=isym_grid_loc,err=err_loc)
     END IF
     IF (err_loc == 0) THEN 
-      Quadrature = Quadrature_Rk16 ! quadrature tranfer
+      Quadrature = Quadrature_Rk16 ! quadrature transfer: Rk16 => Rkind
       CALL dealloc_Quadrature(Quadrature_Rk16)
       CALL Check_Overlap(Quadrature,nio=out_unit)
     END IF
@@ -688,6 +718,10 @@ MODULE QDUtil_Quadrature_m
     CALL Test_QuadratureFourier_QDUtil()
     CALL Test_QuadratureHO_QDUtil()
     CALL Test_QuadratureLegendre_QDUtil()
+    CALL Test_QuadratureChebyshevT_QDUtil()
+    CALL Test_QuadratureChebyshevT_costh_QDUtil()
+    CALL Test_QuadratureChebyshevU_QDUtil()
+    CALL Test_QuadratureChebyshevU_costh_QDUtil()
 
     CALL Test_Quadrature_NPHP_QDUtil()
     !-----------------------------------------------------------
@@ -986,6 +1020,266 @@ MODULE QDUtil_Quadrature_m
     !-----------------------------------------------------------
 
   END SUBROUTINE Test_QuadratureFourier_QDUtil
+  SUBROUTINE Test_QuadratureChebyshevT_QDUtil()
+    USE QDUtil_Test_m
+    USE QDUtil_NumParameters_m
+    USE QDUtil_String_m
+    IMPLICIT NONE
+
+    TYPE (test_t)                    :: test_var
+    logical                          :: res_test
+
+    TYPE (Quadrature_t) :: xw
+    integer :: nq,isym_grid,err_grid
+    logical :: skip
+    character (len=:), allocatable :: info_grid
+    character (len=:), allocatable :: name_grid
+
+    !----- for debuging --------------------------------------------------
+    character (len=*), parameter :: name_sub='Test_QuadratureChebyshevT_QDUtil'
+    logical, parameter :: debug = .FALSE.
+    !logical, parameter :: debug = .TRUE.
+    !-----------------------------------------------------------
+
+    !-----------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'BEGINNING ',name_sub
+    END IF
+    flush(out_unit)
+    !-----------------------------------------------------------
+    CALL Initialize_Test(test_var,test_name='QuadratureChebyshevT')
+
+    !========================================================================================
+    ! HO quadrature test
+    name_grid = 'ChebyshevT'
+    DO nq=1,11
+      info_grid = name_grid // ' quadrature_nq=' // TO_string(nq)
+      CALL Init_Quadrature_NP(xw,nq=nq,name=name_grid,err=err_grid)
+      res_test = (err_grid ==0)
+      CALL Logical_Test(test_var,test1=res_test,info=(info_grid // ': Overlap check: T = ' // TO_string(res_test)))
+      IF (.NOT. res_test .OR. debug) THEN
+        CALL Write_Quadrature(xw,nio=test_var%test_log_file_unit)
+      END IF
+    END DO
+
+    name_grid = 'ChebyshevT'
+    nq = 127
+    info_grid = name_grid // ' quadrature_nq=' // TO_string(nq)
+    CALL Init_Quadrature_NP(xw,nq=nq,name=name_grid,err=err_grid)
+    res_test = (err_grid ==0)
+    CALL Logical_Test(test_var,test1=res_test,info=(info_grid // ': Overlap check: T = ' // TO_string(res_test)))
+    IF (.NOT. res_test .OR. debug) THEN
+      CALL Write_Quadrature(xw,nio=test_var%test_log_file_unit)
+    END IF
+
+    CALL Finalize_Test(test_var)
+
+    !========================================================================================
+    CALL dealloc_Quadrature(xw)
+
+    !-----------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'END ',name_sub
+    END IF
+    flush(out_unit)
+    !-----------------------------------------------------------
+
+  END SUBROUTINE Test_QuadratureChebyshevT_QDUtil
+  SUBROUTINE Test_QuadratureChebyshevT_costh_QDUtil()
+    USE QDUtil_Test_m
+    USE QDUtil_NumParameters_m
+    USE QDUtil_String_m
+    IMPLICIT NONE
+
+    TYPE (test_t)                    :: test_var
+    logical                          :: res_test
+
+    TYPE (Quadrature_t) :: xw
+    integer :: nq,isym_grid,err_grid
+    logical :: skip
+    character (len=:), allocatable :: info_grid
+    character (len=:), allocatable :: name_grid
+
+    !----- for debuging --------------------------------------------------
+    character (len=*), parameter :: name_sub='Test_QuadratureChebyshevT_costh_QDUtil'
+    logical, parameter :: debug = .FALSE.
+    !logical, parameter :: debug = .TRUE.
+    !-----------------------------------------------------------
+
+    !-----------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'BEGINNING ',name_sub
+    END IF
+    flush(out_unit)
+    !-----------------------------------------------------------
+    CALL Initialize_Test(test_var,test_name='QuadratureChebyshevT_costh')
+
+    !========================================================================================
+    ! HO quadrature test
+    name_grid = 'ChebyshevT_costh'
+    DO nq=1,11
+      info_grid = name_grid // ' quadrature_nq=' // TO_string(nq)
+      CALL Init_Quadrature_NP(xw,nq=nq,name=name_grid,err=err_grid)
+      res_test = (err_grid ==0)
+      CALL Logical_Test(test_var,test1=res_test,info=(info_grid // ': Overlap check: T = ' // TO_string(res_test)))
+      IF (.NOT. res_test .OR. debug) THEN
+        CALL Write_Quadrature(xw,nio=test_var%test_log_file_unit)
+      END IF
+    END DO
+
+    name_grid = 'ChebyshevT_costh'
+    nq = 127
+    info_grid = name_grid // ' quadrature_nq=' // TO_string(nq)
+    CALL Init_Quadrature_NP(xw,nq=nq,name=name_grid,err=err_grid)
+    res_test = (err_grid ==0)
+    CALL Logical_Test(test_var,test1=res_test,info=(info_grid // ': Overlap check: T = ' // TO_string(res_test)))
+    IF (.NOT. res_test .OR. debug) THEN
+      CALL Write_Quadrature(xw,nio=test_var%test_log_file_unit)
+    END IF
+
+    CALL Finalize_Test(test_var)
+
+    !========================================================================================
+    CALL dealloc_Quadrature(xw)
+
+    !-----------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'END ',name_sub
+    END IF
+    flush(out_unit)
+    !-----------------------------------------------------------
+
+  END SUBROUTINE Test_QuadratureChebyshevT_costh_QDUtil
+  SUBROUTINE Test_QuadratureChebyshevU_QDUtil()
+    USE QDUtil_Test_m
+    USE QDUtil_NumParameters_m
+    USE QDUtil_String_m
+    IMPLICIT NONE
+
+    TYPE (test_t)                    :: test_var
+    logical                          :: res_test
+
+    TYPE (Quadrature_t) :: xw
+    integer :: nq,isym_grid,err_grid
+    logical :: skip
+    character (len=:), allocatable :: info_grid
+    character (len=:), allocatable :: name_grid
+
+    !----- for debuging --------------------------------------------------
+    character (len=*), parameter :: name_sub='Test_QuadratureChebyshevU_QDUtil'
+    logical, parameter :: debug = .FALSE.
+    !logical, parameter :: debug = .TRUE.
+    !-----------------------------------------------------------
+
+    !-----------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'BEGINNING ',name_sub
+    END IF
+    flush(out_unit)
+    !-----------------------------------------------------------
+    CALL Initialize_Test(test_var,test_name='QuadratureChebyshevU')
+
+    !========================================================================================
+    ! HO quadrature test
+    name_grid = 'ChebyshevU'
+    DO nq=1,11
+      info_grid = name_grid // ' quadrature_nq=' // TO_string(nq)
+      CALL Init_Quadrature_NP(xw,nq=nq,name=name_grid,err=err_grid)
+      res_test = (err_grid ==0)
+      CALL Logical_Test(test_var,test1=res_test,info=(info_grid // ': Overlap check: T = ' // TO_string(res_test)))
+      IF (.NOT. res_test .OR. debug) THEN
+        CALL Write_Quadrature(xw,nio=test_var%test_log_file_unit)
+      END IF
+    END DO
+
+    name_grid = 'ChebyshevU'
+    nq = 127
+    info_grid = name_grid // ' quadrature_nq=' // TO_string(nq)
+    CALL Init_Quadrature_NP(xw,nq=nq,name=name_grid,err=err_grid)
+    res_test = (err_grid ==0)
+    CALL Logical_Test(test_var,test1=res_test,info=(info_grid // ': Overlap check: T = ' // TO_string(res_test)))
+    IF (.NOT. res_test .OR. debug) THEN
+      CALL Write_Quadrature(xw,nio=test_var%test_log_file_unit)
+    END IF
+
+    CALL Finalize_Test(test_var)
+
+    !========================================================================================
+    CALL dealloc_Quadrature(xw)
+
+    !-----------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'END ',name_sub
+    END IF
+    flush(out_unit)
+    !-----------------------------------------------------------
+
+  END SUBROUTINE Test_QuadratureChebyshevU_QDUtil
+  SUBROUTINE Test_QuadratureChebyshevU_costh_QDUtil()
+    USE QDUtil_Test_m
+    USE QDUtil_NumParameters_m
+    USE QDUtil_String_m
+    IMPLICIT NONE
+
+    TYPE (test_t)                    :: test_var
+    logical                          :: res_test
+
+    TYPE (Quadrature_t) :: xw
+    integer :: nq,isym_grid,err_grid
+    logical :: skip
+    character (len=:), allocatable :: info_grid
+    character (len=:), allocatable :: name_grid
+
+    !----- for debuging --------------------------------------------------
+    character (len=*), parameter :: name_sub='Test_QuadratureChebyshevU_costh_QDUtil'
+    !logical, parameter :: debug = .FALSE.
+    logical, parameter :: debug = .TRUE.
+    !-----------------------------------------------------------
+
+    !-----------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'BEGINNING ',name_sub
+    END IF
+    flush(out_unit)
+    !-----------------------------------------------------------
+    CALL Initialize_Test(test_var,test_name='QuadratureChebyshevU_costh')
+
+    !========================================================================================
+    ! HO quadrature test
+    name_grid = 'ChebyshevU_costh'
+    DO nq=1,11
+      info_grid = name_grid // ' quadrature_nq=' // TO_string(nq)
+      CALL Init_Quadrature_NP(xw,nq=nq,name=name_grid,err=err_grid)
+      res_test = (err_grid ==0)
+      CALL Logical_Test(test_var,test1=res_test,info=(info_grid // ': Overlap check: T = ' // TO_string(res_test)))
+      IF (.NOT. res_test .OR. debug) THEN
+        CALL Write_Quadrature(xw,nio=test_var%test_log_file_unit)
+      END IF
+    END DO
+
+    name_grid = 'ChebyshevU_costh'
+    nq = 127
+    info_grid = name_grid // ' quadrature_nq=' // TO_string(nq)
+    CALL Init_Quadrature_NP(xw,nq=nq,name=name_grid,err=err_grid)
+    res_test = (err_grid ==0)
+    CALL Logical_Test(test_var,test1=res_test,info=(info_grid // ': Overlap check: T = ' // TO_string(res_test)))
+    IF (.NOT. res_test .OR. debug) THEN
+      CALL Write_Quadrature(xw,nio=test_var%test_log_file_unit)
+    END IF
+
+    CALL Finalize_Test(test_var)
+
+    !========================================================================================
+    CALL dealloc_Quadrature(xw)
+
+    !-----------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'END ',name_sub
+    END IF
+    flush(out_unit)
+    !-----------------------------------------------------------
+
+  END SUBROUTINE Test_QuadratureChebyshevU_costh_QDUtil
   SUBROUTINE Test_QuadratureError_QDUtil()
     USE QDUtil_Test_m
     USE QDUtil_NumParameters_m
