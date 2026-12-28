@@ -100,6 +100,13 @@ MODULE QDUtil_NumParameters_m
                  3.14159265358979323846264338327950288419716939937511_Rk16
 #endif
 
+  real (kind=Rk4),    parameter   :: ZeroTresh_RK4    = 100*epsilon(1._Rk4)
+  real (kind=Rk8),    parameter   :: ZeroTresh_RK8    = 100*epsilon(1._Rk8)
+#if __WITHRK16 == 1
+  real (kind=Rk16),   parameter   :: ZeroTresh_RK16   = 100*epsilon(1._Rk16)
+#endif
+  real (kind=Rkind),  parameter   :: ZeroTresh        = 100*epsilon(ONE)
+
   complex (kind=Rkind), parameter :: EYE      = (ZERO,ONE)
   complex (kind=Rkind), parameter :: CZERO    = (ZERO,ZERO)
   complex (kind=Rkind), parameter :: CONE     = (ONE,ZERO)

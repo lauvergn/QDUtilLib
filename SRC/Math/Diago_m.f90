@@ -1534,7 +1534,6 @@ SUBROUTINE Test_QDUtil_Diago()
 
     TYPE (test_t)                    :: test_var
     logical                          :: res_test
-    real (kind=Rkind),   parameter   :: ZeroTresh    = TEN**2*epsilon(ONE)
 
     integer                          :: i,n,io,ioerr,diago_type
     real(kind=Rkind),    allocatable :: RMat(:,:),REigVal(:),RVec(:,:),R2Mat(:,:),RDiag(:,:),RDiffMat(:,:)

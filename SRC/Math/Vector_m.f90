@@ -188,8 +188,6 @@ SUBROUTINE Test_QDUtil_Vector()
     real(kind=Rkind),    allocatable :: R1Vec(:),R2Vec(:)
     integer(kind=Ik4),   allocatable :: I1Vec(:),I2Vec(:)
 
-    real (kind=Rkind),   parameter   :: ZeroTresh    = TEN**2*epsilon(ONE)
-
     !====================================================================
     ! Tests the sorting
     !

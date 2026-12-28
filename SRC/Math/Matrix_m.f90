@@ -28,6 +28,7 @@
 !===============================================================================
 MODULE QDUtil_Matrix_m
   USE QDUtil_NumParameters_m
+  USE QDUtil_Matrix_Rk16_m
   IMPLICIT NONE
 
   PRIVATE
@@ -54,7 +55,8 @@ MODULE QDUtil_Matrix_m
   INTERFACE LinearSys_Solve
     MODULE PROCEDURE QDUtil_RLinearSystem_Solve
     MODULE PROCEDURE QDUtil_CLinearSystem_Solve
-      END INTERFACE
+  END INTERFACE
+  PUBLIC :: QDUtil_ludcmp_RK16,QDUtil_lubksb_Rk16
 
   PUBLIC Det_OF
   INTERFACE Det_OF
@@ -698,6 +700,42 @@ CONTAINS
     END DO
 
   END SUBROUTINE QDUtil_lubksb
+  ! SUBROUTINE QDUtil_lubksb_Rk16(a,n,index,b)
+  !   USE QDUtil_NumParameters_m, ONLY : Rk16
+  !   IMPLICIT NONE
+
+  !   integer,         intent(in)    :: n
+  !   real(kind=Rk16), intent(inout) :: b(n)
+  !   real(kind=Rk16), intent(in)    :: a(n,n)
+  !   integer,         intent(in)    :: index(n)
+
+
+  !   real(kind=Rk16)  :: sum
+  !   integer          :: i,j,ii,ll
+
+  !   ii=0
+  !   DO i=1,n
+  !     ll=index(i)
+  !     sum=b(ll)
+  !     b(ll)=b(i)
+  !     IF (ii /= 0) THEN
+  !        DO j=ii,i-1
+  !          sum=sum-a(i,j)*b(j)
+  !        END DO
+  !     ELSE IF (sum /= 0._Rk16) THEN
+  !       ii=i
+  !     ENDIF
+  !     b(i)=sum
+  !   END DO
+  !   DO i=n,1,-1
+  !     sum=b(i)
+  !     DO j=i+1,n
+  !       sum=sum-a(i,j)*b(j)
+  !     END DO
+  !     b(i)=sum/a(i,i)
+  !   END DO
+
+  ! END SUBROUTINE QDUtil_lubksb_Rk16
   !================================================================
   !    decomposition de a=l*u (pour la resolution d un systeme d equations
   !     l matrice triangulaire inferieur
@@ -786,7 +824,86 @@ CONTAINS
     END DO
 
   END SUBROUTINE QDUtil_ludcmp
+  ! SUBROUTINE QDUtil_ludcmp_Rk16(a,n,vv,index,d)
+  !   USE QDUtil_NumParameters_m, ONLY : Rk16
+  !   USE QDUtil_RW_MatVec_m
+  !   IMPLICIT NONE
 
+  !   integer,         intent(in)    :: n
+  !   real(kind=Rk16), intent(inout) :: a(n,n),vv(n)
+  !   integer,         intent(inout) :: index(n)
+  !   real(kind=Rk16), intent(inout) :: d
+
+  !   real (kind=Rk16), parameter :: tiny = epsilon(1._Rk16)
+
+  !   real(kind=Rk16) :: aamax,sum,dum
+  !   integer         :: i,j,k,imax
+
+  !   d=1._Rk16
+  !   DO i=1,n
+  !     aamax=0._Rk16
+  !     DO j=1,n
+  !       IF (abs(a(i,j)) > aamax) aamax=abs(a(i,j))
+  !     END DO
+  !     IF (aamax < tiny) STOP "singular matrix"
+  !     vv(i)=1._Rk16/aamax
+  !   END DO
+
+
+  !   DO j=1,n
+
+  !     DO i=1,j-1
+  !       sum=a(i,j)
+  !       DO k=1,i-1
+  !         sum=sum-a(i,k)*a(k,j)
+  !       END DO
+  !       a(i,j)=sum
+  !     END DO
+
+  !     aamax=0._Rk16
+  !     imax=0
+  !     DO i=j,n
+  !       sum=a(i,j)
+  !       DO k=1,j-1
+  !         sum=sum-a(i,k)*a(k,j)
+  !       END DO
+  !       a(i,j)=sum
+  !       dum=vv(i)*abs(sum)
+  !       IF (dum >= aamax) THEN
+  !        imax=i
+  !        aamax=dum
+  !       ENDIF
+  !     END DO
+  !     IF (imax ==0) THEN
+  !       write(out_unit,*) ' ERROR in QDUtil_ludcmp_Rk16'
+  !       write(out_unit,*) ' imax = 0 !!!'
+  !       write(out_unit,*) ' matrix a:'
+  !       CALL Write_Mat(a,out_unit,4)
+  !       STOP
+  !     END IF
+
+  !     IF (j /= imax) THEN
+  !       DO k=1,n
+  !         dum=a(imax,k)
+  !         a(imax,k)=a(j,k)
+  !         a(j,k)=dum
+  !       END DO
+  !       d=-d
+  !       vv(imax)=vv(j)
+  !     ENDIF
+
+  !     index(j)=imax
+  !     IF (a(j,j) == 0._Rk16) a(j,j)=tiny
+  !     IF (j /= n) THEN
+  !       dum=1._Rk16/a(j,j)
+  !       DO i=j+1,n
+  !         a(i,j)=a(i,j)*dum
+  !       END DO
+  !     ENDIF
+
+  !   END DO
+
+  ! END SUBROUTINE QDUtil_ludcmp_Rk16
   SUBROUTINE QDUtil_SVDCMP(A,M,N,W,V,max_n)
     USE QDUtil_NumParameters_m
     IMPLICIT NONE
@@ -1824,7 +1941,6 @@ SUBROUTINE Test_QDUtil_Matrix()
 
     TYPE (test_t)                    :: test_var
     logical                          :: res_test
-    real (kind=Rkind),   parameter   :: ZeroTresh    = TEN**2*epsilon(ONE)
 
     integer                          :: io,ioerr
     real(kind=Rkind),    allocatable :: R1Mat(:,:),R1Vec(:),R11Mat(:,:)

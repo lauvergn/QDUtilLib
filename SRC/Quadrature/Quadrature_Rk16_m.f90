@@ -32,37 +32,41 @@ MODULE QDUtil_Quadrature_Rk16_m
 #endif
 #if __WITHRK16 == 1
 
-  USE QDUtil_NumParameters_m, ONLY : out_unit, print_level, Rkind => Rk16, pi => pi_Rk16
+  USE QDUtil_NumParameters_m, ONLY : out_unit, print_level, Rk16, ZeroTresh_Rk16, &
+                                    pi => pi_Rk16, ZeroTresh => ZeroTresh_Rk16
   IMPLICIT NONE
 
   PRIVATE
 
-  real(kind=Rkind), parameter :: ZERO      = 0._Rkind
-  real(kind=Rkind), parameter :: ONE       = 1._Rkind
-  real(kind=Rkind), parameter :: TWO       = 2._Rkind
-  real(kind=Rkind), parameter :: TEN       = 10._Rkind
-  real(kind=Rkind), parameter :: HUNDRED   = 100._Rkind
+  real(kind=Rk16), parameter :: ZERO      = 0._Rk16
+  real(kind=Rk16), parameter :: ONE       = 1._Rk16
+  real(kind=Rk16), parameter :: TWO       = 2._Rk16
+  real(kind=Rk16), parameter :: TEN       = 10._Rk16
+  real(kind=Rk16), parameter :: HUNDRED   = 100._Rk16
 
-  real(kind=Rkind), parameter :: HALF      = 0.5_Rkind
-  real(kind=Rkind), parameter :: ONETENTH  = 0.1_Rkind
-  real(kind=Rkind), parameter :: TWOTENTHS = TWO/TEN
+  real(kind=Rk16), parameter :: HALF      = 0.5_Rk16
+  real(kind=Rk16), parameter :: ONETENTH  = 0.1_Rk16
+  real(kind=Rk16), parameter :: TWOTENTHS = TWO/TEN
 
   TYPE Quadrature_Rk16_t
-    real (kind=Rkind),  allocatable :: x(:,:) ! x(ndim,nq): grid points
-    real (kind=Rkind),  allocatable :: w(:)   ! w(ndim,nq): weights
+    real (kind=Rk16),  allocatable :: x(:,:) ! x(ndim,nq): grid points
+    real (kind=Rk16),  allocatable :: w(:)   ! w(ndim,nq): weights
     character (len=:),  allocatable :: name
-    real (kind=Rkind)               :: Sii = -HUGE(ONE) ! errors of the overlap (diagonal)
-    real (kind=Rkind)               :: Sij = -HUGE(ONE) ! errors of the overlap (off diagonal)
-    real (kind=Rkind),  allocatable :: d0gb(:,:)  ! d0gb(nq,nb)
-    real (kind=Rkind),  allocatable :: d0bgw(:,:) ! d0bgw(nb,nq)
+    real (kind=Rk16)               :: Sii = -HUGE(ONE) ! errors of the overlap (diagonal)
+    real (kind=Rk16)               :: Sij = -HUGE(ONE) ! errors of the overlap (off diagonal)
+    real (kind=Rk16),  allocatable :: d0gb(:,:)  ! d0gb(nq,nb)
+    real (kind=Rk16),  allocatable :: d0bgw(:,:) ! d0bgw(nb,nq)
   END TYPE Quadrature_Rk16_t
 
-  PUBLIC :: Quadrature_Rk16_t,Init_Quadrature,dealloc_Quadrature,Write_Quadrature
+  PUBLIC :: Quadrature_Rk16_t,Init_Quadrature,Init_QuadratureNested
+  PUBLIC :: dealloc_Quadrature,Write_Quadrature,Make_d0bgw,Weight_OF_grid
   PUBLIC :: Test_Quadrature_Rk16_QDUtil
-
 
   INTERFACE Init_Quadrature
     MODULE PROCEDURE Init_Quadrature_Rk16_QDUtil
+  END INTERFACE
+  INTERFACE Init_QuadratureNested
+    MODULE PROCEDURE Init_QuadratureNested_Rk16_QDUtil
   END INTERFACE
   INTERFACE dealloc_Quadrature
     MODULE PROCEDURE dealloc_Quadrature_Rk16_QDUtil
@@ -73,8 +77,14 @@ MODULE QDUtil_Quadrature_Rk16_m
   INTERFACE Check_Overlap
     MODULE PROCEDURE Check_Overlap_Rk16_QDUtil
   END INTERFACE
+  INTERFACE Make_d0bgw
+    MODULE PROCEDURE Make_d0bgw_Rk16_QDUtil
+  END INTERFACE
+  INTERFACE Weight_OF_grid
+    MODULE PROCEDURE Weight_OF_grid_Rk16_QDUtil
+  END INTERFACE
 
-  CONTAINS
+CONTAINS
   SUBROUTINE Init_Quadrature_Rk16_QDUtil(Quadrature,nq,name,A,B,xc,scale,isym_grid,err)
     USE QDUtil_String_m
     USE QDUtil_diagoRk16_m
@@ -87,11 +97,11 @@ MODULE QDUtil_Quadrature_Rk16_m
     USE QDUtil_ChebyshevT_Rk16_m
     IMPLICIT NONE
 
-    TYPE (Quadrature_Rk16_t), intent(inout)        :: Quadrature
+    TYPE (Quadrature_Rk16_t), intent(inout)         :: Quadrature
     integer,                  intent(in)            :: nq
     character (len=*),        intent(in)            :: name
-    real (kind=Rkind),        intent(in),  optional :: A,B
-    real (kind=Rkind),        intent(in),  optional :: xc,scale
+    real (kind=Rk16),         intent(in),  optional :: A,B
+    real (kind=Rk16),         intent(in),  optional :: xc,scale
     integer,                  intent(in),  optional :: isym_grid
     integer,                  intent(out), optional :: err
 
@@ -101,14 +111,13 @@ MODULE QDUtil_Quadrature_Rk16_m
     TYPE(HO_Rk16_t)                  :: HO
     TYPE(ChebyshevU_Rk16_t)          :: ChebyshevU
     TYPE(ChebyshevT_Rk16_t)          :: ChebyshevT
-    real (kind=Rkind)                :: xc_loc,scale_loc
+    real (kind=Rk16)                 :: xc_loc,scale_loc
     integer                          :: i,isym_grid_loc,err_loc
-    real (kind=Rkind), allocatable   :: Xmat(:,:),DVR(:,:),x(:),w(:)
+    real (kind=Rk16), allocatable    :: Xmat(:,:),DVR(:,:),x(:),w(:)
     logical                          :: th
 
     integer                          :: ib,jb,ib_max,iq,nb
-    real (kind=Rkind),   parameter   :: ZeroTresh    = TEN**2*epsilon(ONE)
-
+    integer                          :: ErrW
     !---------------------------------------------------------------------
     logical,parameter :: debug= .FALSE.
     !logical,parameter :: debug= .TRUE.
@@ -271,7 +280,7 @@ MODULE QDUtil_Quadrature_Rk16_m
           ib_max = maxloc(abs(Quadrature%d0gb(iq,:)),dim=1)
           Quadrature%w(iq) = (DVR(ib_max,iq)/Quadrature%d0gb(iq,ib_max))**2
         END DO
-        !CALL Weight_OF_grid_QDUtil(Quadrature%w,d0gb,nb,nq)
+        !CALL Weight_OF_grid(Quadrature%w,d0gb,nb,nq,ErrW)
 
         IF (TO_lowercase(name) == 'ho') THEN
           HO = HO_Rk16_t(xc=xc_loc,scale=scale_loc,ReNorm=.TRUE.)
@@ -312,7 +321,8 @@ MODULE QDUtil_Quadrature_Rk16_m
 
     !=========================================================================
     IF (err_loc == 0) THEN
-      CALL Check_Overlap(Quadrature,nio=out_unit)
+      CALL Make_d0bgw(Quadrature)
+      CALL Check_Overlap(Quadrature,nio=out_unit,ZeroTresh_Overlap=(ZeroTresh_Rk16*10))
       IF (abs(Quadrature%Sii) >= nb*ZeroTresh .OR. abs(Quadrature%Sij) >= nb*ZeroTresh) err_loc = 1
     END IF
     !=========================================================================
@@ -331,6 +341,146 @@ MODULE QDUtil_Quadrature_Rk16_m
     END IF
     !---------------------------------------------------------------------
   END SUBROUTINE Init_Quadrature_Rk16_QDUtil
+  SUBROUTINE Init_QuadratureNested_Rk16_QDUtil(Quadrature,nb,nq_max,name,A,B,xc,scale,isym_grid,err)
+    USE QDUtil_String_m
+    USE QDUtil_RW_MatVec_m
+    IMPLICIT NONE
+
+    TYPE (Quadrature_Rk16_t), intent(inout)         :: Quadrature ! default type (with Rkind)
+    integer,                  intent(in)            :: nb,nq_max
+    character (len=*),        intent(in)            :: name
+    real (kind=Rk16),         intent(in),  optional :: A,B
+    real (kind=Rk16),         intent(in),  optional :: xc,scale
+    integer,                  intent(in),  optional :: isym_grid
+    integer,                  intent(out), optional :: err
+
+
+    TYPE (Quadrature_Rk16_t)        :: QuadratureNested
+
+    real (kind=Rk16)                :: A_loc,B_loc
+    real (kind=Rk16)                :: xc_loc,scale_loc
+    integer                         :: isym_grid_loc,err_loc,err_weight
+
+    integer                         :: i
+    integer                         :: ib,jb,ib_max,iq,nq,dnq
+
+    !---------------------------------------------------------------------
+    logical,parameter :: debug= .FALSE.
+    !logical,parameter :: debug= .TRUE.
+    character (len=*), parameter :: name_sub='Init_QuadratureNested_Rk16_QDUtil'
+    !---------------------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*)
+      write(out_unit,*) 'BEGINNING ',name_sub
+      write(out_unit,*)  'nb,nq_max',nb,nq_max
+      write(out_unit,*)
+    END IF
+    flush(out_unit)
+    !---------------------------------------------------------------------
+    CALL dealloc_Quadrature(Quadrature)
+    err_loc = 0
+
+    IF (present(isym_grid)) THEN
+      isym_grid_loc = isym_grid
+    ELSE
+      isym_grid_loc = 0
+    END IF
+
+    !=========================================================================
+    IF (nb < 1) THEN
+      err_loc = -2
+      write(out_unit,*) 'ERROR in ',name_sub,' : nb < 1'
+      write(out_unit,*) 'nb: ',nb
+      IF (.NOT. present(err)) STOP 'ERROR in Init_QuadratureNested_Rk16_QDUtil: nb < 1'
+    END IF
+    IF (mod(nq_max,2) == 0 .OR.  nq_max < nb) THEN
+      err_loc = -2
+      write(out_unit,*) 'ERROR in ',name_sub,' : wrong nq_max value'
+      write(out_unit,*) ' => nq_max value MUST be odd and larger or equal than nb'
+      write(out_unit,*) 'nq_max: ',nq_max
+      write(out_unit,*) 'nb:     ',nb
+      IF (.NOT. present(err)) STOP 'ERROR in Init_QuadratureNested_Rk16_QDUtil: wrong nq_max value'
+    END IF
+    nq  = min(nq_max,2*nb-1)
+    dnq = nq_max - nq
+    write(out_unit,*) 'nb,nq,nq_max',nb,nq,nq_max
+    !=========================================================================
+
+    !=========================================================================
+    IF (TO_lowercase(name) == 'fourierab' .OR. TO_lowercase(name) == 'boxab') THEN
+      IF (present(A) .AND. present(B)) THEN
+        IF (B <= A) THEN
+          err_loc = -2
+          write(out_unit,*) 'ERROR in ',name_sub,': B <= A for FourierAB or BoxAB quadrature'
+          write(out_unit,*) 'A,B: ',A,B
+          IF (.NOT. present(err)) &
+            STOP 'ERROR in Init_QuadratureNested_Rk16_QDUtil: B <= A for FourierAB or BoxAB quadrature'
+        END IF
+      ELSE ! A or B are not present
+        err_loc = -2
+        write(out_unit,*) 'ERROR in ',name_sub,': A and B must be present for FourierAB or BoxAB quadrature'
+        write(out_unit,*) 'present(A),present(B): ',present(A),present(B)
+        IF (.NOT. present(err)) &
+          STOP 'ERROR in Init_QuadratureNested_Rk16_QDUtil: A and B must be present for FourierAB or BoxAB quadrature'
+      END IF
+    END IF
+    A_loc = ZERO
+    IF (present(A)) A_loc = A
+    B_loc = PI
+    IF (present(B)) B_loc = B
+    !=========================================================================
+
+    !=========================================================================
+    xc_loc = ZERO
+    IF (present(xc)) xc_loc = xc
+    scale_loc = ONE
+    IF (present(scale)) scale_loc = scale
+
+    IF (scale_loc <= ZERO) THEN
+      err_loc = -2
+      write(out_unit,*) 'ERROR in ',name_sub,': the scale factor (scale) is <= ZERO'
+      write(out_unit,*) 'present(scale): ',present(scale)
+      write(out_unit,*) 'scale_loc:      ',scale_loc
+      IF (.NOT. present(err)) &
+        STOP 'ERROR in Init_QuadratureNested_Rk16_QDUtil: the scale factor (scale) is <= ZERO'
+    END IF
+    !=========================================================================
+    IF (err_loc == 0) THEN
+      CALL Init_Quadrature(Quadrature,nq=nq_max,name=name,                       &
+                           xc=xc_loc,scale=scale_loc,A=A_loc,B=B_loc,            &
+                           isym_grid=isym_grid_loc,err=err_loc)
+    END IF
+
+    IF (err_loc == 0) THEN
+      IF (dnq == 0) THEN
+        write(out_unit,*) 'nq = nq_max: skip weight calculation'
+      ELSE
+        QuadratureNested      = Quadrature
+        QuadratureNested%x    = Quadrature%x(:, 1+dnq/2:nq_max-dnq/2)
+        QuadratureNested%d0gb = Quadrature%d0gb(1+dnq/2:nq_max-dnq/2,1:nb)
+
+        write(out_unit,*) 'QuadratureNested%x       ',QuadratureNested%x
+
+        QuadratureNested%w = QuadratureNested%x(1,:) ! for the allocation
+        CALL Weight_OF_grid(QuadratureNested%w,QuadratureNested%d0gb,nb,nq,err_loc)
+        CALL Make_d0bgw(QuadratureNested)
+        Quadrature = QuadratureNested
+      END IF
+    END IF
+
+    IF (err_loc == 0) THEN 
+      CALL Check_Overlap(Quadrature,nio=out_unit,ZeroTresh_Overlap=(ZeroTresh*100))
+    END IF
+
+    IF (present(err)) err = err_loc
+    !---------------------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'err_loc: ',err_loc
+      CALL Write_Quadrature(Quadrature)
+      write(out_unit,*) 'END ',name_sub
+    END IF
+    !---------------------------------------------------------------------
+  END SUBROUTINE Init_QuadratureNested_Rk16_QDUtil
   SUBROUTINE dealloc_Quadrature_Rk16_QDUtil(Quadrature)
     IMPLICIT NONE
 
@@ -347,22 +497,20 @@ MODULE QDUtil_Quadrature_Rk16_m
     IF (allocated(Quadrature%d0bgw)) deallocate(Quadrature%d0bgw)
 
   END SUBROUTINE dealloc_Quadrature_Rk16_QDUtil
-  SUBROUTINE Check_Overlap_Rk16_QDUtil(Quadrature,nio,ZeroTresh)
+  SUBROUTINE Check_Overlap_Rk16_QDUtil(Quadrature,nio,ZeroTresh_Overlap)
     USE QDUtil_RW_MatVec_m
     USE QDUtil_String_m
     IMPLICIT NONE
 
     TYPE (Quadrature_Rk16_t), intent(inout)        :: Quadrature
     integer,                  intent(in)           :: nio
-    integer,                  intent(in), optional :: ZeroTresh
+    real(kind=Rk16),          intent(in), optional :: ZeroTresh_Overlap
 
     integer :: ib,jb,ib_max,iq,nb,nq
-    real (kind=Rkind), allocatable   :: S(:,:)
-    real (kind=Rkind) :: Sii,Sij
+    real (kind=Rk16), allocatable   :: S(:,:)
+    real (kind=Rk16) :: Sii,Sij
 
-    real (kind=Rkind),   parameter   :: ZeroTreshDefault    = TEN**2*epsilon(ONE)
-    real (kind=Rkind) :: ZeroTresh_loc
-
+    real (kind=Rk16) :: ZeroTresh_loc
 
     !---------------------------------------------------------------------
     logical,parameter :: debug= .FALSE.
@@ -375,18 +523,13 @@ MODULE QDUtil_Quadrature_Rk16_m
       write(out_unit,*)
     END IF
     !---------------------------------------------------------------------
-    IF (present(ZeroTresh)) THEN
-      ZeroTresh_loc = ZeroTresh
+    IF (present(ZeroTresh_Overlap)) THEN
+      ZeroTresh_loc = ZeroTresh_Overlap
     ELSE
-      ZeroTresh_loc = ZeroTreshDefault
+      ZeroTresh_loc = ZeroTresh
     END IF
 
-    nq = size(Quadrature%d0gb,dim=1)
     nb = size(Quadrature%d0gb,dim=2)
-    allocate(Quadrature%d0bgw(nb,nq))
-    DO ib=1,nb
-      Quadrature%d0bgw(ib,:) = Quadrature%d0gb(:,ib) * Quadrature%w(:)
-    END DO
 
     S = matmul(Quadrature%d0bgw,Quadrature%d0gb)
     Sii = ZERO
@@ -400,15 +543,12 @@ MODULE QDUtil_Quadrature_Rk16_m
     Quadrature%Sij = Sij
 
     IF (debug .OR. print_level >= 2 .OR. Sii > ZeroTresh_loc .OR. Sij > ZeroTresh_loc ) THEN
-      write(nio,*)
+      write(nio,*) 'In Check_Overlap_Rk16_QDUtil:'
+      write(nio,*) 'ZeroTresh_loc',ZeroTresh_loc
       write(nio,*) 'Sii,Sij',Quadrature%Sii,Quadrature%Sij
       write(nio,*)
       CALL write_Mat(S,nio=nio,nbcol=5,info='S')
       write(nio,*)
-      DO ib=1,nb
-        write(nio,*) 'd0gb(:,',TO_string(ib),')',Quadrature%d0gb(:,ib)
-      END DO
-      !CALL write_Mat(Quadrature%d0gb,nio=nio,nbcol=5,info='d0gb')
     ELSE
       IF (print_level == 1 ) write(nio,*) 'Sii,Sij',Quadrature%Sii,Quadrature%Sij
     END IF
@@ -421,12 +561,151 @@ MODULE QDUtil_Quadrature_Rk16_m
     END IF
     !---------------------------------------------------------------------
   END SUBROUTINE Check_Overlap_Rk16_QDUtil
+  SUBROUTINE Make_d0bgw_Rk16_QDUtil(Quadrature)
+    USE QDUtil_RW_MatVec_m
+    USE QDUtil_String_m
+    IMPLICIT NONE
+
+    TYPE (Quadrature_Rk16_t), intent(inout)        :: Quadrature
+
+    integer :: ib,nb,nq
+
+    !---------------------------------------------------------------------
+    logical,parameter :: debug= .FALSE.
+    !logical,parameter :: debug= .TRUE.
+    character (len=*), parameter :: name_sub='Make_d0bgw_Rk16_QDUtil'
+    !---------------------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*)
+      write(out_unit,*) 'BEGINNING ',name_sub
+      write(out_unit,*)
+    END IF
+    !---------------------------------------------------------------------
+
+    nq = size(Quadrature%d0gb,dim=1)
+    nb = size(Quadrature%d0gb,dim=2)
+    IF (allocated(Quadrature%d0bgw)) deallocate(Quadrature%d0bgw)
+    allocate(Quadrature%d0bgw(nb,nq))
+    DO ib=1,nb
+      Quadrature%d0bgw(ib,:) = Quadrature%d0gb(:,ib) * Quadrature%w(:)
+    END DO
+
+    !---------------------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'END ',name_sub
+    END IF
+    !---------------------------------------------------------------------
+  END SUBROUTINE Make_d0bgw_Rk16_QDUtil
+  SUBROUTINE Weight_OF_grid_Rk16_QDUtil(w,d0RGB,nb,nq,err_weight)
+    USE QDUtil_Matrix_m
+    IMPLICIT NONE
+    integer,          intent(in)              :: nb,nq
+    real (kind=Rk16), intent(inout)           :: W(nq)
+    real (kind=Rk16), intent(in)              :: d0RGB(nq,nb)
+    integer,          intent(inout), optional :: err_weight
+
+    !---------- working variables ----------------------------------------
+    !integer          :: nbb = (nb+1)*nb/2
+    real (kind=Rk16) :: A((nb+1)*nb/2,nq)
+    real (kind=Rk16) :: B((nb+1)*nb/2)
+
+    real (kind=Rk16) :: AtA(nq,nq)
+    real (kind=Rk16) :: AtB(nq)
+    real (kind=Rk16) :: MaxErr,ErrW((nb+1)*nb/2)
+    integer          :: i,j,ij,nb_neg
+
+    real (kind=Rk16), allocatable :: work(:)
+    integer,          allocatable :: indx(:)
+    real(kind=RK16)               :: d
+    !---------------------------------------------------------------------
+    logical,parameter :: debug= .FALSE.
+    !logical,parameter :: debug= .TRUE.
+    character (len=*), parameter :: name_sub='Weight_OF_grid_Rk16_QDUtil'
+    !---------------------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*)
+      write(out_unit,*) 'BEGINNING ',name_sub
+      write(out_unit,*)  'nb,nq',nb,nq
+      write(out_unit,*)  'nbb',(nb+1)*nb/2
+      write(out_unit,*) 'shape W   ',shape(W)
+      write(out_unit,*) 'shape ErrW',shape(ErrW)
+      write(out_unit,*) 'shape A   ',shape(A)
+      write(out_unit,*) 'shape B   ',shape(B)
+      write(out_unit,*) 'shape AtA ',shape(AtA)
+      write(out_unit,*) 'shape AtB ',shape(AtB)
+    END IF
+    !---------------------------------------------------------------------
+    IF (present(err_weight)) err_weight = 0
+
+    ! matrices of the linear (rectangular) system A.W=B
+    ij = 0
+    B(:) = ZERO
+    DO i=1,nb
+    DO j=i,nb
+      ij = ij + 1
+      IF (i == j) B(ij) = ONE
+      A(ij,:) = d0RGB(:,i)*d0RGB(:,j)
+    END DO
+    END DO
+
+    ! matrices of the linear (square nq*nq) system AtA.W=AtB
+    AtA(:,:) = matmul(transpose(A),A)
+    AtB(:)   = matmul(transpose(A),B)
+
+    ! Solve the linear system AtA.W=AtB
+    !BLOCK
+      !real (kind=Rk16), allocatable :: work(:)
+      !integer,          allocatable :: indx(:)
+      !real(kind=RK16)               :: d
+       W = AtB
+
+      allocate(work(nq))
+      allocate(indx(nq))
+ 
+      CALL QDUtil_ludcmp_RK16(AtA,nq,work,indx,d)
+      CALL QDUtil_lubksb_Rk16(AtA,nq,indx,W)
+ 
+      deallocate(work)
+      deallocate(indx)
+      !W = LinearSys_Solve(AtA,AtB)
+    !END BLOCK
+
+    ErrW = matmul(A,W)-B
+    !MaxErr = sqrt(dot_product(ErrW,ErrW))
+    MaxErr = maxval(abs(ErrW))
+    IF (MaxErr > ZeroTresh) THEN
+      write(out_unit,*) 'WARNING in ',name_sub,': The weight error is larger than',ZeroTresh
+      write(out_unit,*) 'error weights: ',MaxErr
+      IF (MaxErr > ONETENTH**6) THEN
+        write(out_unit,*) 'ERROR in ',name_sub,': The weight error is larger than 10^-6'
+        IF (present(err_weight)) THEN
+          err_weight = 1
+        ELSE
+          ERROR STOP 'ERROR in Weight_OF_grid_Rk16_QDUtil: The weight error is too large.'
+        END IF
+      END IF
+    ELSE
+      write(out_unit,*) 'error weights: ',MaxErr
+    END IF
+    nb_neg = count(W<ZERO)
+    IF (nb_neg > 0) THEN
+      write(out_unit,*) 'WARNING in ',name_sub,': Some weights are negative, nb_neg',nb_neg
+      write(out_unit,*) 'w',W
+    END IF
+
+    !---------------------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'w',W
+      write(out_unit,*) 'END ',name_sub
+    END IF
+    !---------------------------------------------------------------------
+  END SUBROUTINE Weight_OF_grid_Rk16_QDUtil
   SUBROUTINE Write_Quadrature_Rk16_QDUtil(Quadrature,nio,info)
     USE QDUtil_String_m
     IMPLICIT NONE
     TYPE (Quadrature_Rk16_t), intent(in)           :: Quadrature
-    integer,                 intent(in), optional :: nio
-    character (len=*),       intent(in), optional :: info
+    integer,                  intent(in), optional :: nio
+    character (len=*),        intent(in), optional :: info
 
     integer :: i,nio_loc
 
