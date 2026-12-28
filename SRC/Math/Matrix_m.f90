@@ -27,8 +27,13 @@
 !===============================================================================
 !===============================================================================
 MODULE QDUtil_Matrix_m
+#ifndef __WITHRK16
+#define __WITHRK16 1
+#endif
   USE QDUtil_NumParameters_m
+#if __WITHRK16 == 1
   USE QDUtil_Matrix_Rk16_m
+#endif
   IMPLICIT NONE
 
   PRIVATE
@@ -56,7 +61,9 @@ MODULE QDUtil_Matrix_m
     MODULE PROCEDURE QDUtil_RLinearSystem_Solve
     MODULE PROCEDURE QDUtil_CLinearSystem_Solve
   END INTERFACE
+#if __WITHRK16 == 1
   PUBLIC :: QDUtil_ludcmp_RK16,QDUtil_lubksb_Rk16
+#endif
 
   PUBLIC Det_OF
   INTERFACE Det_OF

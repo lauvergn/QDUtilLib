@@ -1052,7 +1052,9 @@ CONTAINS
     CALL Test_QuadratureChebyshevU_QDUtil()
     CALL Test_QuadratureChebyshevU_costh_QDUtil()
 
-    CALL Test_Quadrature_NPHP_QDUtil()
+    IF (Rk16 > 0) THEN
+      CALL Test_Quadrature_NPHP_QDUtil()
+    END IF
     !-----------------------------------------------------------
     IF (debug) THEN
       write(out_unit,*) 'END ',name_sub
