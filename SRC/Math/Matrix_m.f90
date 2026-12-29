@@ -31,6 +31,8 @@ MODULE QDUtil_Matrix_m
 #define __WITHRK16 1
 #endif
   USE QDUtil_NumParameters_m
+  USE QDUtil_Matrix_Rk4_m
+  USE QDUtil_Matrix_Rk8_m
 #if __WITHRK16 == 1
   USE QDUtil_Matrix_Rk16_m
 #endif
@@ -58,12 +60,9 @@ MODULE QDUtil_Matrix_m
 
   PUBLIC LinearSys_Solve
   INTERFACE LinearSys_Solve
-    MODULE PROCEDURE QDUtil_RLinearSystem_Solve
+    !MODULE PROCEDURE QDUtil_RLinearSystem_Solve
     MODULE PROCEDURE QDUtil_CLinearSystem_Solve
   END INTERFACE
-#if __WITHRK16 == 1
-  PUBLIC :: QDUtil_ludcmp_RK16,QDUtil_lubksb_Rk16
-#endif
 
   PUBLIC Det_OF
   INTERFACE Det_OF

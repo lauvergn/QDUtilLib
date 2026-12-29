@@ -112,8 +112,7 @@ PROGRAM App_QDLib
   !====================================================================
   ! Test on quadrature:
   !
-  CALL Init_Quadrature(xw,nq=10,name='HO',err=err_grid)
-  CALL Write_Quadrature(xw)
+  write(out_unit,*) 'Test HO Gauss Quadrature'
   CALL Init_Quadrature_HP(xw,nq=10,name='HO',err=err_grid)
   CALL Write_Quadrature(xw)
   IF (err_grid == 0) THEN
@@ -121,4 +120,10 @@ PROGRAM App_QDLib
     CALL Write_Mat(RMat, nio=out_unit, nbcol=5, info='Overlap')
   END IF
 
+  write(out_unit,*) 'Test HO Nested Quadrature'
+  CALL Init_QuadratureNested_HP(xw,nb=10,nq_max=21,name='HO',err=err_grid)
+  IF (err_grid == 0) THEN
+    RMat = matmul(xw%d0bgw,xw%d0gb)
+    CALL Write_Mat(RMat, nio=out_unit, nbcol=5, info='Overlap')
+  END IF
 END PROGRAM App_QDLib

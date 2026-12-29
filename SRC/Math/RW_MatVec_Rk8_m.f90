@@ -115,7 +115,7 @@ CONTAINS
 
     integer,                        intent(in)    :: nbcol
     character (len=:), allocatable, intent(inout) :: string
-    real(kind=Rk8),              intent(in)    :: Mat(:,:)
+    real(kind=Rk8),                 intent(in)    :: Mat(:,:)
 
     character (len=*), optional,    intent(in)    :: Rformat
     character (len=*), optional,    intent(in)    :: info

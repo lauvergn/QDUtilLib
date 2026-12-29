@@ -614,9 +614,6 @@ CONTAINS
     real (kind=Rk16) :: MaxErr,ErrW((nb+1)*nb/2)
     integer          :: i,j,ij,nb_neg
 
-    real (kind=Rk16), allocatable :: work(:)
-    integer,          allocatable :: indx(:)
-    real(kind=RK16)               :: d
     !---------------------------------------------------------------------
     logical,parameter :: debug= .FALSE.
     !logical,parameter :: debug= .TRUE.
@@ -653,22 +650,7 @@ CONTAINS
     AtB(:)   = matmul(transpose(A),B)
 
     ! Solve the linear system AtA.W=AtB
-    !BLOCK
-      !real (kind=Rk16), allocatable :: work(:)
-      !integer,          allocatable :: indx(:)
-      !real(kind=RK16)               :: d
-       W = AtB
-
-      allocate(work(nq))
-      allocate(indx(nq))
- 
-      CALL QDUtil_ludcmp_RK16(AtA,nq,work,indx,d)
-      CALL QDUtil_lubksb_Rk16(AtA,nq,indx,W)
- 
-      deallocate(work)
-      deallocate(indx)
-      !W = LinearSys_Solve(AtA,AtB)
-    !END BLOCK
+    W = LinearSys_Solve(AtA,AtB)
 
     ErrW = matmul(A,W)-B
     !MaxErr = sqrt(dot_product(ErrW,ErrW))

@@ -38,9 +38,124 @@ MODULE QDUtil_Matrix_Rk16_m
 
   real (kind=Rk16), parameter :: epsi_Matrix_default = TEN**2 * epsilon(1._Rk16)
 
-  PUBLIC :: QDUtil_ludcmp_RK16,QDUtil_lubksb_Rk16
+  PUBLIC LinearSys_Solve
+  INTERFACE LinearSys_Solve
+    MODULE PROCEDURE QDUtil_RLinearSystem_Solve_Rk16
+  END INTERFACE
+
+  PUBLIC LU_solve
+  INTERFACE LU_solve
+    MODULE PROCEDURE QDUtil_lubksb_Rk16
+  END INTERFACE
+
+  PUBLIC LU_decomp
+  INTERFACE LU_decomp
+    MODULE PROCEDURE QDUtil_ludcmp_RK16
+  END INTERFACE
 
 CONTAINS
+  !================================================================
+  !   Solve, RVecL: RMat . RVecL= RVec
+  !   Function 
+  !================================================================
+  !================================================================
+  FUNCTION QDUtil_RLinearSystem_Solve_Rk16(RMat,RVec,LS_type,epsi) RESULT (RVecL)
+    USE QDUtil_NumParameters_m
+    IMPLICIT NONE
+
+    real(kind=Rk16), allocatable :: RVecL(:)
+
+    real(kind=Rk16), intent(in)             :: RMat(:,:)
+    real(kind=Rk16), intent(in)             :: RVec(:)
+    integer,         intent(in), optional   :: LS_type
+    real(kind=Rk16), intent(in), optional   :: epsi
+
+    ! local variables
+    integer ,        allocatable :: indx(:)
+    real(kind=Rk16), allocatable :: work(:),m1w(:,:)
+    real(kind=Rk16), allocatable :: vv(:,:)
+    real(kind=Rk16), allocatable :: b(:)
+
+    real(kind=Rk16) :: wmax,wmin
+    real(kind=Rk16) :: d
+    integer         :: j,n
+
+    integer            :: LS_type_loc
+    integer, parameter :: LS_type_default = 0
+    real(kind=Rk16)    :: epsi_loc
+
+
+    IF (size(RMat,dim=1) /= size(RMat,dim=2)) THEN
+      write(out_unit,*) ' ERROR in QDUtil_RLinearSystem_Solve_Rk16'
+      write(out_unit,*) ' Rmat is not a square matrix.'
+      write(out_unit,*) ' shape(Rmat)',shape(Rmat)
+      STOP 'ERROR in QDUtil_RLinearSystem_Solve_Rk16: Rmat is not a square matrix'
+    END IF
+    IF (size(RVec) /= size(RMat,dim=2)) THEN
+      write(out_unit,*) ' ERROR in QDUtil_RLinearSystem_Solve_Rk16'
+      write(out_unit,*) ' Incompatible RVec and RMat shapes'
+      write(out_unit,*) ' shape(Rmat)',shape(Rmat)
+      write(out_unit,*) ' shape(RVec)',shape(RVec)
+      STOP 'ERROR in QDUtil_RLinearSystem_Solve_Rk16: Incompatible RVec and RMat shapes'
+    END IF
+
+    IF (present(LS_type)) THEN
+      LS_type_loc = LS_type
+    ELSE
+      LS_type_loc = LS_type_default
+    END IF
+    IF (present(epsi)) THEN
+      epsi_loc = epsi
+    ELSE
+      epsi_loc = epsi_Matrix_default
+    END IF
+
+    n = size(Rmat,dim=1)
+
+    RVecL = RVec
+    m1w   = RMat
+
+    SELECT CASE (LS_type_loc)
+    CASE (0) ! ludcmp ...
+      allocate(work(n))
+      allocate(indx(n))
+ 
+      CALL QDUtil_ludcmp_Rk16(m1w,n,work,indx,d)
+      CALL QDUtil_lubksb_Rk16(m1w,n,indx,RVecL)
+ 
+      deallocate(work)
+      deallocate(indx)
+    ! CASE (1) ! svd
+ 
+    !   allocate(work(n))
+    !   allocate(b(n))
+    !   allocate(vv(n,n))
+ 
+    !   CALL QDUtil_SVDCMP(m1w,n,n,work,vv,n)
+    !   ! Find maximum singular value
+    !   !write(out_unit,*) 'SVD : epsi_loc',epsi_loc
+    !   !write(out_unit,*) 'SVD : work',work
+ 
+    !   wmax = maxval(work)
+    !   wmin = wmax * epsi_loc
+    !   !write(out_unit,*) 'SVD : count non zero',count(work >= wmin)
+    !   ! Zero the "small" singular values
+    !   WHERE (abs(work) < WMIN) work = ZERO
+ 
+    !   b(:) = RVecL
+    !   CALL QDUtil_SVBKSB(m1w,work,vv,n,n,b,RVecL,n)
+ 
+    !   deallocate(work)
+    !   deallocate(b)
+    !   deallocate(vv)
+    CASE Default
+      write(out_unit,*) ' ERROR in QDUtil_RLinearSystem_Solve_Rk16'
+      write(out_unit,*) ' Problem with LS_type',LS_type_loc
+      write(out_unit,*) ' Check the Fortran code!'
+      STOP 'ERROR in QDUtil_RLinearSystem_Solve_Rk16: Problem with LS_type_loc'
+    END SELECT
+
+  END FUNCTION QDUtil_RLinearSystem_Solve_Rk16
   SUBROUTINE QDUtil_lubksb_Rk16(a,n,index,b)
     USE QDUtil_NumParameters_m, ONLY : Rk16
     IMPLICIT NONE

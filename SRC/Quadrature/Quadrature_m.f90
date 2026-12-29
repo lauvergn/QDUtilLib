@@ -31,6 +31,7 @@ MODULE QDUtil_Quadrature_m
 #define __WITHRK16 1
 #endif
   USE QDUtil_NumParameters_m
+  USE QDUtil_Quadrature_Rk16_m
   IMPLICIT NONE
 
   PRIVATE
@@ -84,7 +85,7 @@ MODULE QDUtil_Quadrature_m
     MODULE PROCEDURE Make_d0bgw_QDUtil
   END INTERFACE
   INTERFACE Weight_OF_grid
-    MODULE PROCEDURE Weight_OF_grid_Rk8_QDUtil
+    MODULE PROCEDURE Weight_OF_grid_Rk8_QDUtil,Weight_OF_grid_Rk4_QDUtil
   END INTERFACE
   
 CONTAINS
@@ -937,6 +938,93 @@ CONTAINS
   END SUBROUTINE Write_Quadrature_QDUtil
 
 
+  SUBROUTINE Weight_OF_grid_Rk4_QDUtil(w,d0RGB,nb,nq,err_weight)
+    USE QDUtil_Matrix_m
+    IMPLICIT NONE
+    integer,         intent(in)              :: nb,nq
+    real (kind=Rk4), intent(inout)           :: W(nq)
+    real (kind=Rk4), intent(in)              :: d0RGB(nq,nb)
+    integer,         intent(inout), optional :: err_weight
+
+    !---------- working variables ----------------------------------------
+    !integer           :: nbb = (nb+1)*nb/2
+    real (kind=Rk4) :: A((nb+1)*nb/2,nq)
+    real (kind=Rk4) :: B((nb+1)*nb/2)
+
+    real (kind=Rk4) :: AtA(nq,nq)
+    real (kind=Rk4) :: AtB(nq)
+    real (kind=Rk4) :: MaxErr,ErrW((nb+1)*nb/2)
+    integer         :: i,j,ij,nb_neg
+
+    !---------------------------------------------------------------------
+    logical,parameter :: debug= .FALSE.
+    !logical,parameter :: debug= .TRUE.
+    character (len=*), parameter :: name_sub='Weight_OF_grid_Rk4_QDUtil'
+    !---------------------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*)
+      write(out_unit,*) 'BEGINNING ',name_sub
+      write(out_unit,*)  'nb,nq',nb,nq
+      write(out_unit,*)  'nbb',(nb+1)*nb/2
+      write(out_unit,*) 'shape W   ',shape(W)
+      write(out_unit,*) 'shape ErrW',shape(ErrW)
+      write(out_unit,*) 'shape A   ',shape(A)
+      write(out_unit,*) 'shape B   ',shape(B)
+      write(out_unit,*) 'shape AtA ',shape(AtA)
+      write(out_unit,*) 'shape AtB ',shape(AtB)
+    END IF
+    !---------------------------------------------------------------------
+    IF (present(err_weight)) err_weight = 0
+
+    ! matrices of the linear (rectangular) system A.W=B
+    ij = 0
+    B(:) = ZERO
+    DO i=1,nb
+    DO j=i,nb
+      ij = ij + 1
+      IF (i == j) B(ij) = ONE
+      A(ij,:) = d0RGB(:,i)*d0RGB(:,j)
+    END DO
+    END DO
+
+    ! matrices of the linear (square nq*nq) system AtA.W=AtB
+    AtA(:,:) = matmul(transpose(A),A)
+    AtB(:)   = matmul(transpose(A),B)
+
+    ! Solve the linear system AtA.W=AtB
+    W = LinearSys_Solve(AtA,AtB)
+
+    ErrW = matmul(A,W)-B
+    !MaxErr = sqrt(dot_product(ErrW,ErrW))
+    MaxErr = maxval(abs(ErrW))
+    IF (MaxErr > ZeroTresh) THEN
+      write(out_unit,*) 'WARNING in ',name_sub,': The weight error is larger than',ZeroTresh
+      write(out_unit,*) 'error weights: ',MaxErr
+      IF (MaxErr > ONETENTH**6) THEN
+        write(out_unit,*) 'ERROR in ',name_sub,': The weight error is larger than 10^-6'
+        IF (present(err_weight)) THEN
+          err_weight = 1
+        ELSE
+          ERROR STOP 'ERROR in Weight_OF_grid_Rk8_QDUtil: The weight error is too large.'
+        END IF
+      END IF
+    ELSE
+      write(out_unit,*) 'error weights: ',MaxErr
+    END IF
+    nb_neg = count(W<ZERO)
+    IF (nb_neg > 0) THEN
+      write(out_unit,*) 'WARNING in ',name_sub,': Some weights are negative, nb_neg',nb_neg
+      write(out_unit,*) 'w',W
+    END IF
+
+    !---------------------------------------------------------------------
+    IF (debug) THEN
+      write(out_unit,*) 'w',W
+      write(out_unit,*) 'END ',name_sub
+    END IF
+    !---------------------------------------------------------------------
+  END SUBROUTINE Weight_OF_grid_Rk4_QDUtil
+
   SUBROUTINE Weight_OF_grid_Rk8_QDUtil(w,d0RGB,nb,nq,err_weight)
     USE QDUtil_Matrix_m
     IMPLICIT NONE
@@ -1554,6 +1642,7 @@ CONTAINS
     !========================================================================================
     name_grid = 'ChebyshevU'
     nq_max = 29 ! Error when nq_max > 29. => Use Init_QuadratureNested_HP
+    IF (Rkind == Rk4) nq_max = 11 ! for single precision, nq_max must be reduced
     DO nb=1,nq_max/2+1
       info_grid = name_grid // ' QuadratureNested_nb-nq_max=' // TO_string(nb) // '-' // TO_string(nq_max)
       CALL Init_QuadratureNested_NP(xw,nb=nb,nq_max=nq_max,name=name_grid,err=err_grid)
@@ -1636,6 +1725,7 @@ CONTAINS
     !========================================================================================
     name_grid = 'ChebyshevU_costh'
     nq_max = 29 ! Error when nq_max > 29. => Use Init_QuadratureNested_HP
+    IF (Rkind == Rk4) nq_max = 11 ! for single precision, nq_max must be reduced
     DO nb=1,nq_max/2+1
       info_grid = name_grid // ' QuadratureNested_nb-nq_max=' // TO_string(nb) // '-' // TO_string(nq_max)
       CALL Init_QuadratureNested_NP(xw,nb=nb,nq_max=nq_max,name=name_grid,err=err_grid)

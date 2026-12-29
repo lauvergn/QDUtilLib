@@ -313,7 +313,8 @@ This module contains public subroutines to digonalize a matrix with the default 
 
 ### Quadrature
 
-This module contains public subroutines to generate Gauss quadratures for some orthonormal polynomials (Hermite or HO (Harmonic Oscillator), Legendre) or other basis sets (sine, BoxAB, Fourier).
+This module contains public subroutines to generate Gauss quadratures for some orthonormal polynomials (Hermite or HO (Harmonic Oscillator), Legendre, ChebyshevT and ChebyshevU or Chebyshev in cos(theta)) or other basis sets (sine, BoxAB, Fourier, FourierAB).
+It has possibility to build nested grid (experimental). 
 
 - The quadrature (name, grid points (x), weights (w)) is defined in a derived type:
 
@@ -326,10 +327,10 @@ This module contains public subroutines to generate Gauss quadratures for some o
   END TYPE Quadrature_t
 ```
 
-- Subroutine to initialize the quadrature: 
+- Subroutine to initialize the quadrature (not nested Gauss quadrature): 
 
 ```Fortran
-CALL Init_Quadrature_QDUtil(Quadrature,nq,name,A,B,xc,scale,isym_grid,err)
+CALL Init_Quadrature_NP(Quadrature,nq,name,A,B,xc,scale,isym_grid,err)
 ```
 
 - **Quadrature**: Variable (intent(inout)) which contains the quadrature (Quadrature_t)
@@ -338,13 +339,17 @@ CALL Init_Quadrature_QDUtil(Quadrature,nq,name,A,B,xc,scale,isym_grid,err)
 
 ```text
 Possibilities: 
-"sine"      => particle-in-a-box in ]0,PI[ (sin(k.x))
-"BoxAB"     => particle-in-a-box in ]A,B[
-"Fourier"   => Fourier in [-PI,PI]
-"FourierAB" => Fourier in [A,B]
-"HermiteH"  => Hermite polynomials ]-inf,+inf[, with xc=0. and scale=1.
-"HO"        => HO basis set ]-inf,+inf[ (the gaussian part is included in the weights)
-"LegendreP" => Legendre polynomials [-1,1] (or "Pl0").
+"sine"             => particle-in-a-box in ]0,PI[ (sin(k.x))
+"BoxAB"            => particle-in-a-box in ]A,B[
+"Fourier"          => Fourier in [-PI,PI]
+"FourierAB"        => Fourier in [A,B]
+"HermiteH"         => Hermite polynomials ]-inf,+inf[, with xc=0. and scale=1.
+"HO"               => HO basis set ]-inf,+inf[ (the gaussian part is included in the weights)
+"LegendreP"        => Legendre polynomials [-1,1] (or "Pl0").
+"ChebyshevT"       => Chebyshev polynomials of the 1st kind [-1,1].
+"ChebyshevU"       => Chebyshev polynomials of the 2d kind [-1,1].
+"ChebyshevT_costh" => Chebyshev polynomials of the 1st kind in cos(theta) ]0,PI[.
+"ChebyshevU_costh" => Chebyshev polynomials of the 2d kind [in cos(theta) ]0,PI[ (it is equivalent to the "sine" basis set).
 ```
 
 - **A** and **B**: Numerical domain [A,B] (intent(in) and optional) for "BoxAB" or "FourierAB" basis sets (B>A).
@@ -359,14 +364,38 @@ isym_grid=-1 => the first grid point is in A+dx (last point in B)
 
 - **err**: Integer to check the error (intent(inout) and optional). err=0 => no error.
 
-Examples for an HO grid (with 10 points):
+Examples for an HO grid (with 10 points) with the current precision (NP):
 
 ```Fortran
 CALL Init_Quadrature(Quadrature,nq=10,name="HO",xc=1._real64,scale=0.5_real64,err=err_grid)
 ```
 
-Or for High Precision (HP) calculation
+or 
+
+```Fortran
+CALL Init_Quadrature_NP(Quadrature,nq=10,name="HO",xc=1._real64,scale=0.5_real64,err=err_grid)
+```
+
+The grid can be build with a High Precision (HP) calculation:
 
 ```Fortran
 CALL Init_Quadrature_HP(Quadrature,nq=10,name="HO",xc=1._real64,scale=0.5_real64,err=err_grid)
 ```
+
+For the High Precision (HP) grid, first the grid is buid with quadruple precision, then it is transfer to the current precsion grid. Most of the time the accuracy on the overlap matrix is about one order of magnitude better than the one with the "normal" pricision (NP).
+
+- Subroutine to initialize the nested quadrature (most of the time, not Gauss quadrature): 
+
+```Fortran
+CALL Init_QuadratureNested_NP(Quadrature,nb=10,nq_max=21,name="HO",xc=1._real64,scale=0.5_real64,err=err_grid)
+```
+
+The grid can be build with a High Precision (HP) calculation:
+
+```Fortran
+CALL Init_QuadratureNested_HP(Quadrature,nb=10,nq_max=21,name="HO",xc=1._real64,scale=0.5_real64,err=err_grid)
+```
+
+Remarks: 
+  -Some weights can be negative.
+  -It is recomended to use High Precision subroutine.
